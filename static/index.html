@@ -1,0 +1,337 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Tweet Sentiment Analyzer</title>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+      background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+      min-height: 100vh;
+    }
+    .app { max-width: 1200px; margin: 0 auto; padding: 2rem 1rem; }
+    .header { text-align: center; color: white; margin-bottom: 2rem; }
+    .header h1 { font-size: 2.5rem; margin-bottom: 0.5rem; }
+    .header p { font-size: 1.1rem; opacity: 0.9; }
+    .card {
+      background: white; border-radius: 12px; padding: 1.5rem;
+      margin-bottom: 1.5rem; box-shadow: 0 4px 6px rgba(0,0,0,0.1);
+    }
+    .input-group { display: flex; gap: 0.75rem; flex-wrap: wrap; }
+    .input-group input {
+      flex: 1; min-width: 200px; padding: 0.75rem 1rem;
+      border: 2px solid #e2e8f0; border-radius: 8px; font-size: 1rem;
+    }
+    .input-group input:focus { outline: none; border-color: #667eea; }
+    .btn {
+      padding: 0.75rem 1.5rem; border: none; border-radius: 8px;
+      font-size: 1rem; font-weight: 600; cursor: pointer; transition: all 0.2s;
+    }
+    .btn-primary { background: #667eea; color: white; }
+    .btn-primary:hover:not(:disabled) { background: #5568d3; }
+    .btn-primary:disabled { opacity: 0.6; cursor: not-allowed; }
+    .btn-secondary { background: #e2e8f0; color: #4a5568; }
+    .btn-secondary:hover { background: #cbd5e0; }
+    .spinner {
+      display: inline-block; width: 20px; height: 20px;
+      border: 3px solid rgba(255,255,255,0.3); border-radius: 50%;
+      border-top-color: white; animation: spin 1s linear infinite;
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
+    .spinner-container {
+      display: flex; flex-direction: column; align-items: center;
+      justify-content: center; padding: 3rem; gap: 1rem;
+    }
+    .spinner-container .spinner {
+      width: 40px; height: 40px; border-color: #e2e8f0; border-top-color: #667eea;
+    }
+    .error-message {
+      background: #fed7d7; color: #c53030; padding: 1rem;
+      border-radius: 8px; margin-bottom: 1rem; display: flex;
+      align-items: center; gap: 0.5rem;
+    }
+    .stats-grid {
+      display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+      gap: 1rem; margin-bottom: 1.5rem;
+    }
+    .stat-card {
+      background: #f7fafc; border-radius: 8px; padding: 1.25rem; text-align: center;
+    }
+    .stat-card h3 {
+      font-size: 0.875rem; color: #718096; text-transform: uppercase;
+      letter-spacing: 0.05em; margin-bottom: 0.5rem;
+    }
+    .stat-card .value { font-size: 2rem; font-weight: 700; color: #2d3748; }
+    .sentiment-positive { color: #48bb78; }
+    .sentiment-negative { color: #f56565; }
+    .sentiment-neutral { color: #ed8936; }
+    .sentiment-badge {
+      display: inline-block; padding: 0.25rem 0.75rem;
+      border-radius: 9999px; font-size: 0.75rem;
+      font-weight: 600; text-transform: uppercase;
+    }
+    .badge-positive { background: #c6f6d5; color: #22543d; }
+    .badge-negative { background: #fed7d7; color: #742a2a; }
+    .badge-neutral { background: #feebc8; color: #7c2d12; }
+    .tweets-list { max-height: 500px; overflow-y: auto; }
+    .tweet-item {
+      padding: 1rem; border-bottom: 1px solid #e2e8f0;
+      display: flex; justify-content: space-between;
+      align-items: flex-start; gap: 1rem;
+    }
+    .tweet-item:last-child { border-bottom: none; }
+    .tweet-text { flex: 1; color: #2d3748; line-height: 1.5; }
+    .tweet-meta { display: flex; align-items: center; gap: 0.5rem; flex-shrink: 0; }
+    .score { font-size: 0.875rem; color: #718096; font-weight: 500; }
+    .chart-container { max-width: 400px; margin: 0 auto; }
+    .refresh-indicator {
+      display: flex; align-items: center; justify-content: center;
+      gap: 0.5rem; color: #718096; font-size: 0.875rem; margin-top: 1rem;
+    }
+    .section-title { font-size: 1.25rem; font-weight: 600; color: #2d3748; margin-bottom: 1rem; }
+    .empty-state { text-align: center; padding: 3rem; color: #718096; }
+    .toggle-row { display: flex; align-items: center; gap: 0.75rem; margin-top: 0.75rem; color: #4a5568; font-size: 0.875rem; }
+    .toggle-switch { position: relative; display: inline-block; width: 44px; height: 24px; }
+    .toggle-switch input { opacity: 0; width: 0; height: 0; }
+    .toggle-slider {
+      position: absolute; cursor: pointer; top: 0; left: 0; right: 0; bottom: 0;
+      background-color: #ccc; transition: .3s; border-radius: 24px;
+    }
+    .toggle-slider:before {
+      position: absolute; content: ""; height: 18px; width: 18px;
+      left: 3px; bottom: 3px; background-color: white;
+      transition: .3s; border-radius: 50%;
+    }
+    input:checked + .toggle-slider { background-color: #667eea; }
+    input:checked + .toggle-slider:before { transform: translateX(20px); }
+    @media (max-width: 640px) {
+      .header h1 { font-size: 1.75rem; }
+      .stats-grid { grid-template-columns: 1fr; }
+      .tweet-item { flex-direction: column; }
+      .tweet-meta { align-self: flex-start; }
+    }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <header class="header">
+      <h1>Tweet Sentiment Analyzer</h1>
+      <p>Analyze real-time sentiment of tweets by hashtag</p>
+    </header>
+
+    <div class="card">
+      <div class="input-group">
+        <input id="hashtagInput" type="text" placeholder="Enter hashtag (e.g., AI, Cricket)" />
+        <button id="analyzeBtn" class="btn btn-primary">Analyze</button>
+      </div>
+      <label class="toggle-row">
+        <div class="toggle-switch">
+          <input type="checkbox" id="autoRefresh" />
+          <span class="toggle-slider"></span>
+        </div>
+        <span>Auto-refresh every 45s</span>
+        <span id="countdown" style="color:#667eea;font-weight:500;display:none;"></span>
+      </label>
+    </div>
+
+    <div id="errorBox"></div>
+    <div id="loadingBox"></div>
+    <div id="resultsBox"></div>
+  </div>
+
+  <script>
+    const API_URL = window.location.origin;
+    const REFRESH_INTERVAL = 45000;
+
+    let currentHashtag = '';
+    let autoRefreshTimer = null;
+    let countdownTimer = null;
+    let countdownValue = 0;
+    let chartInstance = null;
+
+    const $ = id => document.getElementById(id);
+
+    function setLoading(isLoading) {
+      const box = $('loadingBox');
+      if (isLoading) {
+        box.innerHTML = '<div class="spinner-container"><div class="spinner"></div><p>Analyzing tweets...</p></div>';
+      } else {
+        box.innerHTML = '';
+      }
+      $('analyzeBtn').disabled = isLoading;
+    }
+
+    function setError(msg, showRetry) {
+      const box = $('errorBox');
+      if (!msg) { box.innerHTML = ''; return; }
+      box.innerHTML = `
+        <div class="error-message">
+          <span>${escapeHtml(msg)}</span>
+          ${showRetry ? '<button class="btn btn-secondary" onclick="handleRetry()" style="margin-left:auto;">Retry</button>' : ''}
+        </div>`;
+    }
+
+    function escapeHtml(text) {
+      const div = document.createElement('div');
+      div.textContent = text;
+      return div.innerHTML;
+    }
+
+    function getOverallSentiment(summary) {
+      const { positive, neutral, negative } = summary;
+      if (positive > neutral && positive > negative) return 'Positive';
+      if (negative > positive && negative > neutral) return 'Negative';
+      return 'Neutral';
+    }
+
+    function getSentimentClass(s) {
+      return s === 'Positive' ? 'sentiment-positive' : s === 'Negative' ? 'sentiment-negative' : 'sentiment-neutral';
+    }
+
+    function getBadgeClass(s) {
+      return s === 'Positive' ? 'badge-positive' : s === 'Negative' ? 'badge-negative' : 'badge-neutral';
+    }
+
+    function renderResults(data) {
+      const overall = getOverallSentiment(data.sentiment_summary);
+      const total = data.total_tweets;
+      const { positive, neutral, negative } = data.sentiment_summary;
+
+      let tweetsHtml = data.tweets.map((t, i) => `
+        <div class="tweet-item">
+          <p class="tweet-text">${escapeHtml(t.text)}</p>
+          <div class="tweet-meta">
+            <span class="sentiment-badge ${getBadgeClass(t.sentiment)}">${t.sentiment}</span>
+            <span class="score">${t.score > 0 ? '+' : ''}${t.score}</span>
+          </div>
+        </div>
+      `).join('');
+
+      $('resultsBox').innerHTML = `
+        <div class="stats-grid">
+          <div class="stat-card"><h3>Total Tweets</h3><div class="value">${total}</div></div>
+          <div class="stat-card"><h3>Overall</h3><div class="value ${getSentimentClass(overall)}">${overall}</div></div>
+          <div class="stat-card"><h3>Positive</h3><div class="value sentiment-positive">${positive}</div></div>
+          <div class="stat-card"><h3>Neutral</h3><div class="value sentiment-neutral">${neutral}</div></div>
+          <div class="stat-card"><h3>Negative</h3><div class="value sentiment-negative">${negative}</div></div>
+        </div>
+        <div class="card">
+          <h2 class="section-title">Sentiment Breakdown</h2>
+          <div class="chart-container"><canvas id="sentimentChart"></canvas></div>
+        </div>
+        <div class="card">
+          <h2 class="section-title">Recent Tweets</h2>
+          <div class="tweets-list">${tweetsHtml}</div>
+        </div>
+        <div class="refresh-indicator">
+          <span>Last updated: ${new Date().toLocaleTimeString()}</span>
+        </div>
+      `;
+
+      renderChart(positive, neutral, negative);
+    }
+
+    function renderChart(positive, neutral, negative) {
+      const ctx = document.getElementById('sentimentChart');
+      if (!ctx) return;
+      if (chartInstance) chartInstance.destroy();
+      chartInstance = new Chart(ctx, {
+        type: 'pie',
+        data: {
+          labels: ['Positive', 'Neutral', 'Negative'],
+          datasets: [{
+            data: [positive, neutral, negative],
+            backgroundColor: ['#48bb78', '#ed8936', '#f56565'],
+            borderWidth: 2,
+            borderColor: '#fff'
+          }]
+        },
+        options: {
+          responsive: true,
+          plugins: {
+            legend: { position: 'bottom' },
+            tooltip: {
+              callbacks: {
+                label: function(context) {
+                  const total = context.dataset.data.reduce((a,b)=>a+b,0);
+                  const pct = total ? ((context.raw/total)*100).toFixed(1) : 0;
+                  return `${context.label}: ${context.raw} (${pct}%)`;
+                }
+              }
+            }
+          }
+        }
+      });
+    }
+
+    async function fetchAnalysis(tag, attempt = 1) {
+      if (!tag) return;
+      setLoading(true);
+      setError('', false);
+      try {
+        const cleanTag = tag.replace(/^#/, '');
+        const resp = await fetch(`${API_URL}/analyze-hashtag?tag=${encodeURIComponent(cleanTag)}&max_results=100`);
+        if (!resp.ok) {
+          const err = await resp.json().catch(() => ({}));
+          throw new Error(err.detail || `HTTP ${resp.status}`);
+        }
+        const data = await resp.json();
+        renderResults(data);
+      } catch (e) {
+        if (attempt < 3) {
+          setLoading(true);
+          setError(`Retrying... (attempt ${attempt + 1}/3)`, false);
+          await new Promise(r => setTimeout(r, 2000));
+          return fetchAnalysis(tag, attempt + 1);
+        }
+        setError(e.message || 'Failed to fetch analysis. Please click Retry.', true);
+      } finally {
+        setLoading(false);
+      }
+    }
+
+    function handleAnalyze() {
+      const tag = $('hashtagInput').value.trim();
+      if (!tag) { setError('Please enter a hashtag', false); return; }
+      currentHashtag = tag;
+      fetchAnalysis(tag);
+    }
+
+    function handleRetry() {
+      setError('', false);
+      if (currentHashtag) fetchAnalysis(currentHashtag);
+    }
+
+    function startAutoRefresh() {
+      stopAutoRefresh();
+      countdownValue = Math.floor(REFRESH_INTERVAL / 1000);
+      $('countdown').style.display = 'inline';
+      $('countdown').textContent = `(Next in ${countdownValue}s)`;
+      autoRefreshTimer = setInterval(() => {
+        if (currentHashtag) fetchAnalysis(currentHashtag);
+      }, REFRESH_INTERVAL);
+      countdownTimer = setInterval(() => {
+        countdownValue--;
+        if (countdownValue <= 0) countdownValue = Math.floor(REFRESH_INTERVAL / 1000);
+        $('countdown').textContent = `(Next in ${countdownValue}s)`;
+      }, 1000);
+    }
+
+    function stopAutoRefresh() {
+      if (autoRefreshTimer) clearInterval(autoRefreshTimer);
+      if (countdownTimer) clearInterval(countdownTimer);
+      $('countdown').style.display = 'none';
+    }
+
+    $('analyzeBtn').addEventListener('click', handleAnalyze);
+    $('hashtagInput').addEventListener('keydown', e => { if (e.key === 'Enter') handleAnalyze(); });
+    $('autoRefresh').addEventListener('change', e => {
+      if (e.target.checked && currentHashtag) startAutoRefresh();
+      else stopAutoRefresh();
+    });
+  </script>
+</body>
+</html>
